@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Posting Analyzer - An App That Shows Its Work</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family: Georgia, serif; background:#faf7f2; color:#1f2937; }
+  main { max-width:920px; margin:0 auto; padding:44px 24px 72px; }
+  .tag { font-size:.85rem; letter-spacing:3px; text-transform:uppercase; color:#b45309; }
+  h1 { font-size:2.3rem; margin:10px 0 10px; }
+  .lead { color:#4b5563; margin-bottom:26px; }
+  textarea { width:100%; padding:14px; border:1px solid #d1d5db; border-radius:10px; font-family:inherit; font-size:1rem; background:#fff; }
+  button { margin-top:16px; background:#b45309; color:#fff; border:none; padding:13px 28px; border-radius:9px; font-size:1.02rem; font-weight:bold; cursor:pointer; }
+  button:disabled { background:#9ca3af; cursor:wait; }
+  .sample { margin-top:12px; font-size:.95rem; }
+  .sample a { color:#b45309; cursor:pointer; text-decoration:underline; }
+  h2 { margin:36px 0 16px; font-size:1.4rem; }
+  .diagram { display:flex; gap:10px; flex-wrap:wrap; align-items:stretch; }
+  .block { flex:1; min-width:130px; background:#fff; border:2px solid #d1d5db; border-radius:14px; padding:18px 14px; text-align:center; transition:all .35s; }
+  .block .icon { font-size:1.6rem; }
+  .block .name { font-weight:bold; margin-top:8px; }
+  .block .state { color:#6b7280; font-size:.9rem; margin-top:6px; min-height:2.4em; }
+  .block.running { border-color:#f59e0b; background:#fffbeb; box-shadow:0 0 0 4px rgba(245,158,11,.25); }
+  .block.ok { border-color:#059669; background:#ecfdf5; }
+  .block.fail { border-color:#dc2626; background:#fef2f2; }
+  .arrow { align-self:center; color:#9ca3af; font-size:1.3rem; }
+  #log { margin-top:24px; background:#111827; color:#e5e7eb; border-radius:12px; padding:20px 24px; font-family:monospace; font-size:.95rem; line-height:1.7; min-height:120px; white-space:pre-wrap; }
+  #verdict { margin-top:20px; font-size:1.3rem; font-weight:bold; }
+</style></head><body><main>
+<div class="tag">How it works, live</div>
+<h1>Posting Analyzer</h1>
+<p class="lead">Paste a job posting. The app runs five checks in order, and the diagram below lights up block by block as each step runs. If a check fails, its block turns red and the run stops there, so you can see exactly where and why.</p>
+
+<textarea id="posting" rows="6" placeholder="Paste the posting requirements here"></textarea>
+<p class="sample"><a id="sampleGo">Load a passing sample</a> or <a id="sampleFail">load a failing sample</a></p>
+<button id="run">Run the analyzer</button>
+
+<h2>How it works</h2>
+<div class="diagram" id="diagram"></div>
+<div id="log">Waiting for a run.</div>
+<div id="verdict"></div>
+
+<script>
+const steps = [
+  { name: 'Read input', icon: '1', test: t => t.length >= 30, ok: 'Posting received', fail: 'Input too short to judge' },
+  { name: 'Eligibility', icon: '2', test: t => !/us work authorization|reside in the (us|united states)|on[- ]?site/i.test(t), ok: 'Remote and open to apply', fail: 'Blocked by location or authorization' },
+  { name: 'Language', icon: '3', test: t => !/native (german|french|spanish|italian|dutch|japanese|korean|arabic|hindi|tamil|mandarin|russian)/i.test(t), ok: 'Language level is honest', fail: 'Requires another native language' },
+  { name: 'Device', icon: '4', test: t => !/mac required|windows 11 pro|android 1[5-9]/i.test(t), ok: 'Device requirements met', fail: 'Device requirement not met' },
+  { name: 'Verdict', icon: '5', test: () => true, ok: 'Apply', fail: '' }
+];
+const diagram = document.getElementById('diagram');
+steps.forEach((s, i) => {
+  const d = document.createElement('div');
+  d.className = 'block'; d.id = 'block-' + i;
+  d.innerHTML = '<div class="icon">' + s.icon + '</div><div class="name">' + s.name + '</div><div class="state">idle</div>';
+  diagram.appendChild(d);
+  if (i < steps.length - 1) { const a = document.createElement('div'); a.className = 'arrow'; a.textContent = '>'; diagram.appendChild(a); }
+});
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+document.getElementById('sampleGo').onclick = () => {
+  document.getElementById('posting').value = 'Remote AI Evaluation Specialist, global applicants welcome including Indonesia. Rank model responses and review Indonesian and English data. Windows or Linux laptop. Professional English.';
+};
+document.getElementById('sampleFail').onclick = () => {
+  document.getElementById('posting').value = 'Content Specialist, remote United States. Must have US work authorization. Native English required. Mac required.';
+};
+document.getElementById('run').onclick = async () => {
+  const btn = document.getElementById('run');
+  const log = document.getElementById('log');
+  const verdict = document.getElementById('verdict');
+  const text = document.getElementById('posting').value.trim();
+  btn.disabled = true; verdict.textContent = ''; log.textContent = '';
+  steps.forEach((s, i) => { const b = document.getElementById('block-' + i); b.className = 'block'; b.querySelector('.state').textContent = 'idle'; });
+  let failed = false;
+  for (let i = 0; i < steps.length; i++) {
+    const b = document.getElementById('block-' + i);
+    b.classList.add('running'); b.querySelector('.state').textContent = 'running...';
+    log.textContent += 'Running step ' + (i + 1) + ': ' + steps[i].name + '\n';
+    await sleep(650);
+    const passed = steps[i].test(text);
+    b.classList.remove('running');
+    if (passed) {
+      b.classList.add('ok'); b.querySelector('.state').textContent = steps[i].ok;
+      log.textContent += '  OK: ' + steps[i].ok + '\n';
+    } else {
+      b.classList.add('fail'); b.querySelector('.state').textContent = 'FAILED: ' + steps[i].fail;
+      log.textContent += '  FAILED at ' + steps[i].name + ': ' + steps[i].fail + '. Run stopped here.\n';
+      verdict.textContent = 'Verdict: Skip it. The red block shows why.';
+      verdict.style.color = '#b91c1c';
+      failed = true;
+      break;
+    }
+  }
+  if (!failed) {
+    verdict.textContent = 'Verdict: Apply. Every block passed.';
+    verdict.style.color = '#065f46';
+    log.textContent += 'All five steps passed.\n';
+  }
+  btn.disabled = false;
+};
+</script>
+</main></body></html>
